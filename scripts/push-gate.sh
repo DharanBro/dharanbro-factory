@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # push-gate.sh <task> <repo>   Run before EVERY push of a task branch (workers and lead). Exit 0 = safe to push.
-# Checks, in the repo's worktree: tree clean, base branch merged in, Sonar verdict OK (when the repo has sonar.project_key),
+# Checks, in the repo's worktree: tree clean, base branch merged in, Sonar verdict OK or every listed issue answered (when the repo has sonar.project_key),
 # CodeRabbit review record (artifacts/cr-review-<repo>.md, written by the plugin review stage) is clean for HEAD, only for repos with
 # `coderabbit: true`. Anything it could not verify is a failure (UNVERIFIED), never a pass.
 # Writes artifacts/push-gate-<repo>.md; on pass writes work/push-gate-<repo>.ok holding the head sha. worker-done.sh refuses
@@ -12,7 +12,7 @@ wt="$ROOT/tasks/$task/$repo"; out="$ROOT/tasks/$task/artifacts/push-gate-$repo.m
 mkdir -p "$(dirname "$out")" "$(dirname "$ok")"; rm -f "$ok"
 base=$(repos_json | jq -r --arg r "$repo" '.repos[$r].branch // "main"')
 key=$(repos_json | jq -r --arg r "$repo" '.repos[$r].sonar.project_key // empty')
-head=$(git -C "$wt" rev-parse HEAD); bad=""; body=""
+head=$(git -C "$wt" rev-parse HEAD); bad=""; body=""; ans="$ROOT/tasks/$task/artifacts/push-gate-answers-$repo.md"
 fail() { bad="$bad- $1"$'\n'; }
 
 [ -z "$(git -C "$wt" status --porcelain)" ] || fail "UNCOMMITTED changes: commit or discard them; the gate verifies committed HEAD only."
@@ -21,14 +21,22 @@ git -C "$wt" merge-base --is-ancestor "origin/$base" HEAD || fail "origin/$base 
 
 if [ -n "$key" ]; then
   rc=0; bash "$SCRIPTS/sonar-scan.sh" "$task" "$repo" > /dev/null 2>"$out.sonar" || rc=$?
-  case $rc in 0) ;; 1) fail "Sonar verdict ERROR: fix every issue listed in artifacts/sonar-$repo.md (changed lines and new issues in changed files).";;
+  case $rc in 0) ;;
+    1) # an issue passes only with a "- <file> | <text from the issue line> | <reason>" entry in the answers file (e.g. pre-existing)
+      n=0; while IFS= read -r l; do p=$(awk '{print $4}' <<<"$l"); p=${p%%:*}; hit=
+        while IFS='|' read -r _ k _; do k=$(sed 's/^ *//;s/ *$//' <<<"$k"); [ -n "$k" ] && [[ $l == *"$k"* ]] && hit=1; done < <(grep -F -- "- $p |" "$ans" 2>/dev/null)
+        [ -n "$hit" ] && n=$((n+1)) || fail "Sonar issue unresolved (fix it, or answer it in artifacts/push-gate-answers-$repo.md): $l"
+      done < <(grep '^- \[' "$ROOT/tasks/$task/artifacts/sonar-$repo.md" 2>/dev/null)
+      [ "$n" -gt 0 ] || grep -q '^- \[' "$ROOT/tasks/$task/artifacts/sonar-$repo.md" 2>/dev/null \
+        || fail "UNVERIFIED: Sonar verdict ERROR but artifacts/sonar-$repo.md lists no issues; re-run the scan."
+      body="Sonar: verdict ERROR, all $n issue(s) answered in push-gate-answers-$repo.md."$'\n';;
     *) fail "UNVERIFIED: Sonar scan did not run (exit $rc): $(tail -n 2 "$out.sonar" | tr '\n' ' ')";; esac
   rm -f "$out.sonar"
 else body="Sonar: skipped, no sonar.project_key for $repo."$'\n'; fi
 
 # CodeRabbit: the review itself runs in the worker via the CodeRabbit plugin (skills/factory-coderabbit-review) and leaves
 # artifacts/cr-review-<repo>.md; the gate only checks that record. Repos without `coderabbit: true` skip it.
-rec="$ROOT/tasks/$task/artifacts/cr-review-$repo.md"; ans="$ROOT/tasks/$task/artifacts/push-gate-answers-$repo.md"
+rec="$ROOT/tasks/$task/artifacts/cr-review-$repo.md"
 cr=$(bash "$SCRIPTS/cr-enabled.sh" "$repo") || { cr=error; fail "UNVERIFIED: cr-enabled.sh failed, cannot tell whether CodeRabbit is required for $repo."; }
 if [ "$cr" = error ]; then :
 elif [ "$cr" != true ]; then body="$body"$'\n'"CodeRabbit: skipped (off for $repo)."$'\n'
@@ -45,7 +53,7 @@ else
       *) fail "CodeRabbit finding unresolved in cr-review-$repo.md: $l" ;;
     esac
   done < <(grep '^- ' "$rec")
-  body="$body"$'\n'"CodeRabbit: clean record for ${head:0:10} ($(grep -c '^- ' "$rec") finding(s) resolved)."$'\n'
+  body="$body"$'\n'"CodeRabbit: clean record for ${head:0:10} ($(grep -c '^- ' "$rec" || true) finding(s) resolved)."$'\n'
 fi
 
 { echo "# push gate: $repo @ ${head:0:10} ($(date -u +%FT%TZ))"; echo

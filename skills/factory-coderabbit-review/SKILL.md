@@ -24,4 +24,4 @@ runs: <n>
 ```
 A finding line that is neither `fixed in <sha>` nor `answered <file:line>`, or a HEAD that moved after the record, fails `push-gate.sh`. Never run a real review on a repo you were not told to.
 
-Stage run: do the procedure, then `bash $ROOT/scripts/worker-done.sh $TASK $KEY done "<n runs, m findings fixed, k answered>" '{"changed":<true|false>}'` (`changed` = fix commits made).
+Stage run (only when this playbook is the one you were launched with): do the procedure, then `bash $ROOT/scripts/worker-done.sh $TASK $KEY done "<n runs, m findings fixed, k answered>" '{"changed":<true|false>}'` (`changed` = fix commits made). Running this as the pre-push procedure inside another stage: skip this line; that stage's own finish, with the `KEY` from your prompt, stays your last action.
