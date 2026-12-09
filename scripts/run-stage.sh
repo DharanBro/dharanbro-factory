@@ -48,13 +48,20 @@ fi
 
 rm -f "$wf"
 tab=""; name=""
-# Close this stage's leftover tabs from earlier attempts that finished, died or were
-# killed (idle/unknown/done). Never touches working or blocked tabs, nor the current one.
+# Close every finished worker tab of this task (any stage or attempt, including ones that
+# reported blocked/failed and were since handled by the lead). Never touches working tabs,
+# the current one, or the lead and grill tabs (those wait on the human while idle). Lead and grill are
+# told apart by their factory.tab label: names are lowercased and hash-shortened by norm, so a name
+# prefix never matches reliably. A tab whose label cannot be read is left open.
 close_stale_tabs() {
   if [ "$R" = hc ]; then
-    hc ls --all --json --label "factory.task=$task" --label "factory.tab=$key" 2>/dev/null |
-      jq -r --arg current "$name" '.terminals[] | select(.name != $current and (.state == "finished" or .status == null or (.status | IN("idle","done")))) | .address' 2>/dev/null |
-      while IFS= read -r old; do hc kill "$old" >/dev/null 2>&1 || true; hc rm "$old" >/dev/null 2>&1 || true; done || true
+    hc ls --all --json --label "factory.task=$task" 2>/dev/null |
+      jq -r --arg current "$name" '.terminals[] | select(.name != $current
+        and (.state == "finished" or .status == null or (.status | IN("idle","done")))) | .address' 2>/dev/null |
+      while IFS= read -r old; do
+        case "$(hc get "$old" --json 2>/dev/null | jq -r '.labels["factory.tab"] // empty' 2>/dev/null)" in lead|grill|grill-*|"") continue ;; esac
+        hc kill "$old" >/dev/null 2>&1 || true; hc rm "$old" >/dev/null 2>&1 || true
+      done || true
     return 0
   fi
   herdr tab list --workspace "${tab%%:*}" 2>/dev/null |

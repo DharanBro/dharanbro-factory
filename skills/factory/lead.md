@@ -83,6 +83,9 @@ Every wait goes through `scripts/pr-watch.sh`; never `sleep`, never ask the user
 - Load Monitor's schema first: ToolSearch `select:Monitor`.
 - Your Bash and Monitor commands run in **zsh**, not bash: an unquoted `$var` is not split into words, and `declare -A` does not exist. Write PR refs and repo names out as separate literal arguments, and put any loop logic inside a `bash` script, never inline.
 
+## Worker tabs
+`run-stage.sh` closes a worker's tab when it reports `done`, and on every launch closes all finished tabs of the task. A worker that reports `blocked` or `failed` keeps its tab open for inspection; as soon as you have read its report and acted (accepted, re-ran, sent a fix), close it: `bin/hc ls --label factory.task=$T`, then `bin/hc kill <addr>; bin/hc rm <addr>` for every tab whose status is `done`/`idle`. Never close a `working` tab, nor one whose `factory.tab` label (`bin/hc get <addr> --json | jq -r '.labels["factory.tab"]'`) is `lead`, `grill` or `grill-*`, or cannot be read; tab names are lowercased and shortened, so never pick the lead or grill by name. Before telling the user a stage or the task is finished, no finished worker tab of the task may be left open.
+
 ## Upstream package PR merged
 When the user says a PR in a published package repo is merged, follow `skills/factory/release.md` (standing authorization; covers that repo's bot release PR only).
 

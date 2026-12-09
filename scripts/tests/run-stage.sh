@@ -23,9 +23,10 @@ cat > "$B/hc" <<'EOF'
 D=$(dirname "$0"); cmd=$1; shift
 case "$cmd" in
   run) printf '%s\n' "$@" > "$D/hc-run-args"; printf '%s' "${@: -1}" > "$D/prompt"; while [ $# -gt 0 ]; do [ "$1" = --name ] && touch "$D/live-$2"; shift; done ;;
-  get) [ -f "$D/live-$1" ] || exit 3
+  get) [ -f "$D/get-$1.json" ] && { cat "$D/get-$1.json"; exit 0; }
+       [ -f "$D/live-$1" ] || exit 3
        if [ -f "$D/dead" ] && [ -f "$D/prompt" ]; then echo '{"state":"finished"}'; else echo '{"state":"live","status":{"state":"idle"}}'; fi ;;
-  ls) echo '{"terminals":[]}' ;;
+  ls) if [ -f "$D/ls.json" ]; then cat "$D/ls.json"; else echo '{"terminals":[]}'; fi ;;
   kill|rm) echo "$cmd $1" >> "$D/hc-calls" ;;
 esac
 exit 0
@@ -74,6 +75,13 @@ rc=2"
 rm -f "$B/dead" "$B/prompt"; printf 'agent_override: codex\n' >> "$R/tasks/t/factory.override.yml"
 hst factory-intake intake >/dev/null
 ok hc-codex-no-daemon "$(grep -cx -e --no-daemon "$B/hc-run-args")" 1
+# Stale-tab cleanup keeps the lead (found by its factory.tab label; norm lowercases and shortens names) and closes idle workers.
+echo '{"terminals":[{"address":"a1","name":"f-t-lead-ab12","state":"live","status":"idle"},{"address":"a2","name":"t-intake-x","state":"live","status":"done"}]}' > "$B/ls.json"
+echo '{"labels":{"factory.tab":"lead"}}' > "$B/get-a1.json"; echo '{"labels":{"factory.tab":"intake"}}' > "$B/get-a2.json"; rm -f "$B/hc-calls"
+hst factory-intake intake >/dev/null
+ok hc-stale-keeps-lead "$(grep -c -e 'kill a1' -e 'rm a1' "$B/hc-calls")" 0
+ok hc-stale-closes-worker "$(grep -c -e 'kill a2' -e 'rm a2' "$B/hc-calls")" 2
+rm -f "$B/ls.json" "$B/get-a1.json" "$B/get-a2.json" "$B/hc-calls"
 
 # launch-lead in the new app: a space named after the task, lead tab, default shell tab removed.
 cp "$SRC/scripts/launch-lead.sh" "$R/scripts/"; rm -f "$R/tasks/t/work/workspace.json" "$B/hc-calls"
