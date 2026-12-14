@@ -6,6 +6,7 @@ End-to-end dev pipeline: Jira key or plain-text idea -> research -> plan -> plan
 - Self-contained: never read or edit anything outside this folder, except the repo checkouts under `repos/` and `tasks/`.
 - Handoff is via files in `tasks/<id>/`. Workers keep chat terse, put detail in files, and finish with `scripts/worker-done.sh`. Files, code, commits and PR text are normal prose.
 - Invoke helper scripts as `bash <abs>/scripts/<name>.sh` so permissions match.
+- Stop processes by PID only (`kill <pid>`, with the PID from a pid file or `lsof -ti :<port>`); never type `pkill` or `killall` in a command (the helper scripts may keep theirs). macOS `pkill` reads everything after the first pattern as more patterns, so `pkill -f "<pattern>" -P 1` matched every process with a `1` in its command line and killed 100+ processes across all sessions.
 - Read only the files your stage lists as inputs. Prefer grep/targeted reads over whole files.
 - Commits: Conventional Commits, Jira id (or idea slug) as scope, e.g. `feat(DP-1234): add status filter`. Never force-push; never push to the base branch.
 - Before every push and on every resume, `git fetch` and merge the base branch into the PR branch (merge, not rebase), resolve conflicts, re-run gates, then push.
