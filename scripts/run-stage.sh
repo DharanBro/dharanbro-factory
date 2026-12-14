@@ -38,11 +38,11 @@ prompt="Follow ${rules}$skill_file exactly. TASK=$task ROOT=$ROOT TASK_DIR=$td R
 
 # Standard Playwright MCP config: factory.yml passes it to Claude (stages.ui_test and design_review herdr_args); other backends via a wrapper.
 if [ "$stage" = ui_test ] || [ "$stage" = design_review ]; then
-  mkdir -p "$ROOT/.browser-profile"
-  chrome=$("$SCRIPTS/chrome-path.sh") || { echo "$key failed Chrome for Testing unavailable"; exit 2; }
+  # Workers attach to the task's long-lived headless Chrome (task-browser.sh) over CDP instead of launching
+  # their own, so a manual ui-login.sh login survives between stages and its session is kept alive.
+  ep=$("$SCRIPTS/task-browser.sh" "$task" start) || { echo "$key failed task browser did not start"; exit 2; }
   export FACTORY_UI_MCP_CONFIG="$td/work/ui-mcp.json"
-  jq -n --arg exe "$chrome" --arg prof "$ROOT/.browser-profile" \
-    '{mcpServers:{playwright:{command:"npx",args:["@playwright/mcp@latest","--executable-path",$exe,"--user-data-dir",$prof,"--headless"]}}}' \
+  jq -n --arg ep "$ep" '{mcpServers:{playwright:{command:"npx",args:["@playwright/mcp@latest","--cdp-endpoint",$ep]}}}' \
     > "$FACTORY_UI_MCP_CONFIG"
 fi
 
