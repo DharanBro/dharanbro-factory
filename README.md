@@ -15,7 +15,7 @@ Jira key or idea in, draft PRs out. One folder per task, worktrees only for repo
 5. Copy `secrets.env.example` to `secrets.env`, `chmod 600 secrets.env`, and fill in the Jira and CircleCI tokens.
 6. Follow `skills/factory-add-repo/SKILL.md` for each repo. It writes `repos.yml` (gitignored) and clones into `repos/`. See `repos.example.yml` for every field.
 7. Frontend repos: keep a UI-testing doc inside the repo (how to run it + log in; path goes in `ui_test_doc`).
-8. First UI test behind Auth0: `bash scripts/ui-login.sh <dev_url>`, log in once in the visible window, close it. The factory's own profile (`.browser-profile/`) keeps the session; later runs are headless.
+8. First UI test behind Auth0: `bash scripts/ui-login.sh <task> <dev_url>`, log in once in the visible window, quit it (Cmd+Q). The script then starts the task's long-lived headless browser (`scripts/task-browser.sh`); UI workers attach to it, and a keep-alive reloads the app every 20 min so the login lasts the whole task. Each task has its own profile (`tasks/<task>/.browser-profile/`), so tasks never block each other.
 9. Configure each harness under top-level `agents:`. Under each stage, set `default` to the normal harness and define its `agents:` profiles with `model` and `effort`. The example uses Claude for planning and Codex for implementation. Headless workers use the selected harness's command and prompt delivery; Herdr starts its configured `kind` with that stage's profile. CLI arguments may contain `{root}`, `{task_dir}`, `{cwd}`, `{model}`, and `{effort}`. Startup dialogs require a user response.
 10. Jira: intake and PR workers use `scripts/jira.sh` with the `ATLASSIAN_*` tokens from step 5. UI tests: the factory writes `tasks/<id>/work/ui-mcp.json` (Playwright on Chrome for Testing with the factory's `.browser-profile/`) and `factory.yml` hands it to Claude; other harnesses load it through a `stages.ui_test.agents.<agent>.command` wrapper (`FACTORY_UI_MCP_CONFIG` holds the path). Tune stage mappings and caps in `factory.yml` (per task: `tasks/<id>/factory.override.yml`).
 11. Run `bash scripts/doctor.sh` and fix anything marked MISSING.
@@ -48,7 +48,7 @@ In Herdr: one workspace per task (label = task id), one tab per worker. Launched
 
 ## Layout
 ```
-factory.yml  AGENTS.md  repos.yml(local)  scripts/  skills/  repos/(base clones)  .browser-profile/
+factory.yml  AGENTS.md  repos.yml(local)  scripts/  skills/  repos/(base clones)
 tasks/<id>/  state.json input.md research/ plan.md plan-review.md decisions.md work/ artifacts/ <repo>/(worktrees) blocked.md
 ```
 `work/<key>.json` = each worker's 300-char result. The lead (`skills/factory/lead.md`) reads those, `state.json` and the short reports at its gates (plan, pre-PR), never code or worker logs.

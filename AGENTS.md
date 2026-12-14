@@ -10,4 +10,4 @@ End-to-end dev pipeline: Jira key or plain-text idea -> research -> plan -> plan
 - Commits: Conventional Commits, Jira id (or idea slug) as scope, e.g. `feat(DP-1234): add status filter`. Never force-push; never push to the base branch.
 - Before every push and on every resume, `git fetch` and merge the base branch into the PR branch (merge, not rebase), resolve conflicts, re-run gates, then push.
 - Tokens live in `secrets.env` (gitignored, loaded by `scripts/lib.sh`). Use them only through scripts (e.g. `scripts/jira.sh`); never print, log, or commit them.
-- `repos.yml`, `repos/`, `tasks/`, `.browser-profile/` are local and gitignored.
+- `repos.yml`, `repos/`, `tasks/` (each task keeps its own browser profile in `tasks/<id>/.browser-profile/`) are local and gitignored.
