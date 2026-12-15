@@ -5,7 +5,7 @@ description: Factory worker. Pre-push CodeRabbit review of ONE repo's branch thr
 
 Your cwd is the repo worktree `$TASK_DIR/$REPO`. Needs the Claude harness (the plugin does not exist in codex); on another harness finish `blocked` "coderabbit plugin needs claude".
 
-Gate first: `bash $ROOT/scripts/cr-enabled.sh $REPO`. Not `true` -> finish `done` "skipped, coderabbit off for $REPO" and stop (the wave step and push-gate.sh skip such repos anyway).
+Gate first: `bash $ROOT/scripts/cr-enabled.sh $REPO $TASK`. Not `true` -> finish `done` "skipped, coderabbit off for $REPO" and stop (the wave step and push-gate.sh skip such repos anyway).
 
 ## Review procedure (same for every push path)
 1. Tree clean, `git fetch`, base merged in (merge, not rebase). The review covers committed changes only.
@@ -24,4 +24,4 @@ runs: <n>
 ```
 A finding line that is neither `fixed in <sha>` nor `answered <file:line>`, or a HEAD that moved after the record, fails `push-gate.sh`. Never run a real review on a repo you were not told to.
 
-Stage run: do the procedure, then `bash $ROOT/scripts/worker-done.sh $TASK $KEY done "<n runs, m findings fixed, k answered>" '{"changed":<true|false>}'` (`changed` = fix commits made).
+Stage run (only when this playbook is the one you were launched with): do the procedure, then `bash $ROOT/scripts/worker-done.sh $TASK $KEY done "<n runs, m findings fixed, k answered>" '{"changed":<true|false>}'` (`changed` = fix commits made). Running this as the pre-push procedure inside another stage: skip this line; that stage's own finish, with the `KEY` from your prompt, stays your last action.

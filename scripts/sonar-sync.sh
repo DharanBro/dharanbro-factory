@@ -7,8 +7,7 @@ LOCAL="${SONAR_LOCAL_URL:-http://localhost:9100}"
 ENVF="$ROOT/sonar/local.env"; mkdir -p "$ROOT/sonar"
 
 # --- local server: start, wait, set admin password once, mint token ---
-docker start factory-sonar >/dev/null 2>&1 || true
-until [ "$(curl -s "$LOCAL/api/system/status" | jq -r .status 2>/dev/null)" = UP ]; do sleep 5; done
+sonar_hold || { echo "local sonar not reachable at $LOCAL" >&2; exit 2; }   # stopped again when the last factory user exits
 if [ ! -f "$ENVF" ]; then
   pw="Fac-$(openssl rand -hex 8)"
   curl -sf -u admin:admin -X POST "$LOCAL/api/users/change_password" -d login=admin -d previousPassword=admin --data-urlencode "password=$pw"

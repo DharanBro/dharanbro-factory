@@ -31,7 +31,7 @@ else case "$(hc_state "$lead")" in finished|gone) ;; *) other="the new Herdr app
 if [ "$R" = hc ]; then
   case "$(hc_state "$lead")" in
     gone) ;;
-    finished) hc rm "$lead" >/dev/null 2>&1 || true ;;
+    finished) hc kill "$lead" >/dev/null 2>&1 || true; hc rm "$lead" >/dev/null 2>&1 || true ;;   # kill: a restored shell is live
     *) herdr-app do agent.focus --terminal "$lead" >/dev/null 2>&1 || true; echo "FOCUSED space $task"; exit 0 ;;
   esac
   sp=$(jq -r '.hc_space // empty' "$wsf" 2>/dev/null || true)
@@ -42,6 +42,7 @@ if [ "$R" = hc ]; then
   fi
   hc_spawn "$lead" "$sp" "$task" lead "$ROOT" "$prompt" "$kind" "${args[@]}" || exit 1
   [ -n "${shell:-}" ] && { hc kill "$shell" >/dev/null 2>&1 || true; hc rm "$shell" >/dev/null 2>&1 || true; }
+  bash "$ROOT/scripts/task-changes.sh" "$task" >/dev/null 2>&1 || true   # a missing panel never blocks the lead
   herdr-app do agent.focus --terminal "$lead" >/dev/null 2>&1 || true
   echo "LAUNCHED space $task"; exit 0
 fi

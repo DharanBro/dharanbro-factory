@@ -27,7 +27,7 @@ while :; do
   # review; then no newer review will ever come, so stop waiting and read the threads as they are.
   stalled=$(jq '.data.repository.pullRequest as $p | ($p.commits.nodes[0].commit.committedDate) as $lc
              | [$p.comments.nodes[]|select(.author.login|startswith("coderabbitai"))|select(.createdAt>$lc)
-                |select(.body|test("Reviews paused|Already reviewed the last commit|Review finished"))]|length' <<<"$J")
+                |select(.body|test("Reviews paused|Already reviewed the last commit|Review finished|No actionable comments were generated"))]|length' <<<"$J")
   [ "$stalled" -gt 0 ] && break
   done_status=$(jq '[.data.repository.pullRequest.commits.nodes[0].commit.statusCheckRollup.contexts.nodes[]?
              | select((.context // .name // "")|test("coderabbit";"i"))

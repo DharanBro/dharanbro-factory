@@ -13,4 +13,8 @@ bash "$R/scripts/worker-done.sh" t k done "all good" >/dev/null; ok matching-rec
 git -c user.email=a@b -c user.name=a commit -q --allow-empty -m c2 && git push -q 2>/dev/null
 bash "$R/scripts/worker-done.sh" t k done "all good" >/dev/null; ok stale-record-after-new-push-fails "$(status)" failed
 bash "$R/scripts/worker-done.sh" t k blocked "stuck" >/dev/null; ok blocked-not-gated "$(status)" blocked
+echo '{"repos":["other"]}' > "$T/state.json"
+bash "$R/scripts/worker-done.sh" t k done "all good" >/dev/null; ok dropped-repo-not-gated "$(status)" done
+echo '{"repos":["r"]}' > "$T/state.json"
+bash "$R/scripts/worker-done.sh" t k done "all good" >/dev/null; ok listed-repo-still-gated "$(status)" failed
 finish
