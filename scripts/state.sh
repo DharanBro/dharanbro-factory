@@ -34,7 +34,7 @@ wave_next() {
     fe=$(jq -r --argjson w "$wv" '(.waves[] | select(.wave == $w) | .repos) as $r | [.frontend[] | select(IN($r[]))] | join(" ")' <<<"$meta")
     for st in execute design_review ui_test code_review coderabbit_review ci_check; do
       list=$repos; [ "$st" = ui_test ] || [ "$st" = design_review ] && list=$fe
-      [ "$st" = coderabbit_review ] && list=$(for r in $repos; do if [ "$(bash "$SCRIPTS/cr-enabled.sh" "$r")" = true ]; then echo "$r"; fi; done)
+      [ "$st" = coderabbit_review ] && list=$(for r in $repos; do if [ "$(bash "$SCRIPTS/cr-enabled.sh" "$r" "$id")" = true ]; then echo "$r"; fi; done)
       need=""; for r in $list; do done_key "$st-$r" || need="$need $r"; done
       [ -n "$need" ] && { echo "$wv $st$need"; return; }
     done

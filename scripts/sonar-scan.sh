@@ -14,9 +14,7 @@ ENVF="$ROOT/sonar/local.env"
 . "$ENVF"
 L() { curl -sf -u "$SONAR_LOCAL_TOKEN:" "$@"; }
 
-up() { [ "$(curl -s "$LOCAL/api/system/status" | jq -r .status 2>/dev/null)" = UP ]; }
-up || { docker start factory-sonar >/dev/null 2>&1; for _ in $(seq 24); do up && break; sleep 5; done; }
-up || { echo "local sonar not reachable at $LOCAL" >&2; exit 2; }
+sonar_hold || { echo "local sonar not reachable at $LOCAL" >&2; exit 2; }   # stopped again when the last factory user exits
 
 prune() {
   # `--` only appears in task project keys, never in the base projects sonar-sync.sh creates
@@ -85,7 +83,7 @@ mine=$(sed -n 's/^A /- /p' <<<"$both"); added=$(sed -n 's/^B /- /p' <<<"$both")
 [ -n "$mine$added" ] && status=ERROR || status=OK
 {
   echo "# sonar: $repo ($(date -u +%FT%TZ))"; echo
-  echo "Verdict **$status**: $([ -n "$mine" ] && echo "$(wc -l <<<"$mine" | tr -d ' ') issue(s) on lines changed by this branch" || echo "no issues on lines changed by this branch"). Server gate (whole project, info only): $gstatus. Dashboard: $LOCAL/dashboard?id=$K"; echo
+  echo "Verdict **$status**: $([ -n "$mine" ] && echo "$(wc -l <<<"$mine" | tr -d ' ') issue(s) on lines changed by this branch" || echo "no issues on lines changed by this branch"). Server gate (whole project, info only): $gstatus. Dashboard (stopped after the run; \`docker start factory-sonar\` first): $LOCAL/dashboard?id=$K"; echo
   echo "Also counted: new unresolved issues in changed files (not in the base scan): $([ -n "$added" ] && wc -l <<<"$added" | tr -d ' ' || echo 0)."; echo
   echo "## Issues on branch changes (changed line, or a flow location on one)"
   [ -n "$mine" ] && echo "$mine" || echo "- none"

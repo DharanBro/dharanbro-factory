@@ -25,7 +25,7 @@ case "$cmd" in
   run) printf '%s\n' "$@" > "$D/hc-run-args"; printf '%s' "${@: -1}" > "$D/prompt"; while [ $# -gt 0 ]; do [ "$1" = --name ] && touch "$D/live-$2"; shift; done ;;
   get) [ -f "$D/get-$1.json" ] && { cat "$D/get-$1.json"; exit 0; }
        [ -f "$D/live-$1" ] || exit 3
-       if [ -f "$D/dead" ] && [ -f "$D/prompt" ]; then echo '{"state":"finished"}'; else echo '{"state":"live","status":{"state":"idle"}}'; fi ;;
+       if [ -f "$D/dead" ] && [ -f "$D/prompt" ]; then echo '{"state":"finished"}'; else echo '{"state":"live","argv":["zsh","-ic"],"status":{"state":"idle"}}'; fi ;;
   ls) if [ -f "$D/ls.json" ]; then cat "$D/ls.json"; else echo '{"terminals":[]}'; fi ;;
   kill|rm) echo "$cmd $1" >> "$D/hc-calls" ;;
 esac

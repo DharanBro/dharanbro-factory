@@ -22,7 +22,15 @@ conf() {
   fi
 }
 
-repos_json() { if [ -f "$ROOT/repos.yml" ]; then yml2json "$ROOT/repos.yml"; else echo '{"repos":{}}'; fi; }
+# repos.yml, overlaid by the `repos:` block of tasks/<task>/factory.override.yml (e.g. a stacked PR's base `branch`).
+# Task: $1, else the caller's global $task (every per-task script sets it), else none.
+repos_json() {
+  local j t="${1:-${task:-}}"
+  if [ -f "$ROOT/repos.yml" ]; then j=$(yml2json "$ROOT/repos.yml"); else j='{"repos":{}}'; fi
+  if [ -n "$t" ] && [ -f "$ROOT/tasks/$t/factory.override.yml" ]; then
+    jq -s '.[0] * {repos: (.[1].repos // {})}' <(echo "$j") <(yml2json "$ROOT/tasks/$t/factory.override.yml")
+  else echo "$j"; fi
+}
 
 # herdr-safe agent name: [a-z][a-z0-9_-]{0,31}, stable + unique via short hash when truncated
 norm() {
@@ -56,7 +64,10 @@ notify() {
 }
 
 # hc terminal state: idle|working|done|blocked|error|starting (no status yet)|finished|gone
-hc_state() { hc get "$1" --json 2>/dev/null | jq -r 'if .state == "live" then .status.state // "starting" else "finished" end' || echo gone; }
+# After a reboot or core crash herdr-core keeps the terminal's name but runs a login shell in place of the
+# agent (argv no longer hc_spawn's `zsh -ic ...`). While that shell itself is in the foreground the agent is
+# gone (finished); once an agent is resumed inside it, the foreground is that agent and it counts as live.
+hc_state() { hc get "$1" --json 2>/dev/null | jq -r 'if .state != "live" or (.argv[1] != "-ic" and .foreground.pid == .pid) then "finished" else .status.state // "starting" end' || echo gone; }
 
 # hc_spawn <name> <space> <task> <tab> <cwd> <prompt> <cmd...>: start an agent as an hc terminal that the
 # new Herdr app shows as tab <tab> in <space>. The prompt is the agent's own first message (`hc --skill`:
@@ -66,7 +77,7 @@ hc_state() { hc get "$1" --json 2>/dev/null | jq -r 'if .state == "live" then .s
 hc_spawn() {
   local name="$1" space="$2" task="$3" tab="$4" cwd="$5" prompt="$6" i tb; shift 6
   hc run --bg --name "$name" --no-parent --no-notify --cwd "$cwd" ${space:+--label "herdr.space=$space"} \
-    --label "factory.task=$task" --label "factory.tab=$tab" -- "$@" -- "$prompt" >/dev/null || { echo "hc run failed" >&2; return 1; }
+    --label "factory.task=$task" --label "factory.tab=$tab" -- zsh -ic 'exec "$@"' zsh "$@" -- "$prompt" >/dev/null || { echo "hc run failed" >&2; return 1; }
   for i in 1 2 3 4 5; do   # the app numbers new tabs; name it after the worker key
     tb=$(herdr-app ls 2>/dev/null | jq -r --arg n "$name" '.spaces[].tabs[] | select(any(.terminals[]; .name == $n)) | .id' 2>/dev/null || true)
     [ -n "$tb" ] && { herdr-app do tab.rename --id "$tb" --name "$tab" >/dev/null 2>&1 || true; break; }
@@ -122,4 +133,37 @@ herdr_spawn() {
     herdr agent get "$name" 2>/dev/null | grep -q '"idle"' || return 0
     herdr pane send-keys "$pane" Enter >/dev/null 2>&1 || true
   done
+}
+
+# factory-sonar (the local SonarQube server) runs only while a factory script needs it. sonar_hold registers the
+# calling script, starts the container when it is down and waits until it answers; when the last holder exits, the
+# container is stopped again. A server that was already up when the factory first needed it (started by hand) stays up.
+# sonar_hold owns the caller's EXIT trap.
+sonar_up() { [ "$(curl -s "${SONAR_LOCAL_URL:-http://localhost:9100}/api/system/status" | jq -r .status 2>/dev/null)" = UP ]; }
+sonar_lock() {   # mkdir is atomic; a lock older than 2 min belongs to a killed script, so break it
+  until mkdir "$ROOT/sonar/.hold.lock" 2>/dev/null; do
+    [ -z "$(find "$ROOT/sonar/.hold.lock" -maxdepth 0 -mmin +2 2>/dev/null)" ] || rmdir "$ROOT/sonar/.hold.lock" 2>/dev/null || true
+    sleep 1
+  done
+}
+sonar_unlock() { rmdir "$ROOT/sonar/.hold.lock" 2>/dev/null || true; }
+sonar_hold() {
+  local d="$ROOT/sonar/.hold" i
+  mkdir -p "$d"; sonar_lock; touch "$d/$$"
+  sonar_up || { touch "$d/.ours"; docker start factory-sonar >/dev/null 2>&1 || true; }
+  sonar_unlock
+  trap sonar_release EXIT; trap 'exit 2' INT TERM HUP
+  for i in $(seq 36); do sonar_up && return 0; sleep 5; done
+  return 1
+}
+sonar_release() {
+  local d="$ROOT/sonar/.hold" f
+  sonar_lock; rm -f "$d/$$"
+  for f in "$d"/*; do   # pid files of other holders (the glob skips .ours); drop the ones whose script died
+    [ -e "$f" ] || continue
+    if kill -0 "${f##*/}" 2>/dev/null; then sonar_unlock; return 0; fi
+    rm -f "$f"
+  done
+  if [ -f "$d/.ours" ]; then docker stop factory-sonar >/dev/null 2>&1 || true; rm -f "$d/.ours"; fi
+  sonar_unlock
 }

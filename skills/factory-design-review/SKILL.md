@@ -3,7 +3,7 @@ name: factory-design-review
 description: Factory worker, senior product designer. Read-only design review of ONE frontend repo's changed screens right after execute, before the SDET test pass; measures problems, traces them to source and writes a buildable spec. Launched by the factory lead.
 ---
 
-Your cwd is the repo worktree `$TASK_DIR/$REPO`. Read-only: change no code and push nothing. Inputs: `git diff -w origin/<base>...HEAD` (base from `$ROOT/repos.yml`), the plan's `## Acceptance criteria` + `## Repo: $REPO`, `decisions.md`, `$TASK_DIR/artifacts/tarball-install-$REPO.md` if present (apply it before starting the app, as the UI test does), `$ROOT/skills/factory-code-review/ui-checklist.md`, `$ROOT/skills/factory-execute/ui-craft.md`, and `brief=` from `EXTRA` if given.
+Your cwd is the repo worktree `$TASK_DIR/$REPO`. Read-only: change no code and push nothing. Inputs: `git diff -w origin/<base>...HEAD` (base = `bash $ROOT/scripts/base-branch.sh $TASK $REPO`), the plan's `## Acceptance criteria` + `## Repo: $REPO`, `decisions.md`, `$TASK_DIR/artifacts/tarball-install-$REPO.md` if present (apply it before starting the app, as the UI test does), `$ROOT/skills/factory-code-review/ui-checklist.md`, `$ROOT/skills/factory-execute/ui-craft.md`, and `brief=` from `EXTRA` if given.
 
 Never let a dev server open a browser window: start Storybook with `--no-open` (e.g. `pnpm --filter <app> storybook --no-open`) and Vite/webpack dev servers with their no-open flag or `BROWSER=none`. Rebuild any workspace packages the app loads from `dist` before every start, even when `dist` exists; an old build tests the previous commit.
 

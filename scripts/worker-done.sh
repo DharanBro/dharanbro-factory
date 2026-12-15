@@ -10,6 +10,8 @@ out="$ROOT/tasks/$task/work/$key.json"
 if [ "$status" = done ]; then
   for g in "$ROOT/tasks/$task"/*/.git; do
     [ -e "$g" ] || continue; d=$(dirname "$g"); r=$(basename "$d")
+    # A worktree left over from a repo the task dropped (e.g. archived and moved) is not gated.
+    jq -e --arg r "$r" '(.repos // []) as $a | ($a | length) == 0 or ($a | index($r)) != null' "$ROOT/tasks/$task/state.json" >/dev/null 2>&1 || [ ! -f "$ROOT/tasks/$task/state.json" ] || continue
     u=$(git -C "$d" rev-parse -q --verify '@{u}' 2>/dev/null) || continue
     [ "$(cat "$ROOT/tasks/$task/work/push-gate-$r.ok" 2>/dev/null)" = "$u" ] && continue
     status=failed; summary="PUSH GATE: $r pushed ${u:0:10} without a passing push-gate.sh (see artifacts/push-gate-$r.md); fix the findings, run the gate, push again. Worker said: $summary"

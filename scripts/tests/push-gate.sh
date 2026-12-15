@@ -30,6 +30,12 @@ printf '#!/usr/bin/env bash\nexit 1\n' > "$P/scripts/sonar-scan.sh"
 echo '**PASS** stale' > "$E/tasks/t/artifacts/push-gate-r.md"
 ok sonar-scan-fail-exits-1 "$(gate2)" 1
 ok sonar-scan-fail-writes-fail-report "$(grep -c 'FAIL' "$E/tasks/t/artifacts/push-gate-r.md")" 1
+# Sonar ERROR passes only when every listed issue has an answer line
+echo '- [MAJOR] S1 src/a.ts:3 bad thing' > "$E/tasks/t/artifacts/sonar-r.md"
+ok sonar-issue-unanswered-fails "$(gate2)" 1
+echo '- src/a.ts | bad thing | pre-existing' > "$E/tasks/t/artifacts/push-gate-answers-r.md"
+ok sonar-issue-answered-passes "$(gate2)" 0
+rm -f "$E/tasks/t/artifacts/sonar-r.md" "$E/tasks/t/artifacts/push-gate-answers-r.md"
 printf 'repos:\n  r: {branch: main, coderabbit: true}\n' > "$E/repos.yml"
 printf '#!/usr/bin/env bash\nexit 3\n' > "$P/scripts/cr-enabled.sh"
 ok cr-enabled-error-fails "$(gate2)" 1
